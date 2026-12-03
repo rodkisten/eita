@@ -4,13 +4,34 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      format-scope:
+        description: "Diff lines or whole repository"
+        type: choice
+        options: [diff, global]
+        default: diff
+      format-mode:
+        description: "Check or fix"
+        type: choice
+        options: [check, fix]
+        default: fix
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, closed]
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 jobs:
+  format:
+    name: 🎨 Rod Format
+    uses: rodkisten/github/.github/workflows/format.yml@main
+    with:
+      scope: ${{ inputs.format-scope || 'diff' }}
+      mode: ${{ inputs.format-mode || 'fix' }}
+    secrets: inherit
+
   verify:
     name: "✅ Validate source"
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
@@ -21,8 +42,6 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Rust format
-        run: cargo fmt --all -- --check
       - name: Rust lint
         run: cargo clippy --all-targets -- -D warnings
       - name: Unit tests
@@ -37,7 +56,7 @@ jobs:
 
   build:
     name: "🦀 ${{ matrix.target }}"
-    needs: verify
+    needs: [verify, format]
     strategy:
       fail-fast: false
       matrix:
